@@ -899,49 +899,64 @@ class AutopilotManager:
             if can_upload and self.current_batch and self.current_batch.clips:
                 total_clips = len(self.current_batch.clips)
                 self._log(f"🚀 Starting sequential auto-upload: uploading {total_clips} clips to YouTube one by one...")
+                all_uploaded_successfully = True
                 for clip in self.current_batch.clips:
                     self._log(f"📤 Uploading Clip #{clip.clip_index}/{total_clips}: '{clip.hook_title}'")
-                    uploaded = await self.publish_clip(clip, cleanup_after=False)
+                    # Clean up clip immediately upon successful upload so files don't accumulate on disk
+                    uploaded = await self.publish_clip(clip, cleanup_after=True)
                     if not uploaded:
-                        self._log(f"⚠️ Clip #{clip.clip_index} upload paused/failed. Stopping sequential upload.")
-                        break
+                        self._log(f"🔄 Clip #{clip.clip_index} upload failed. Retrying once in 4 seconds...")
+                        await asyncio.sleep(4)
+                        uploaded = await self.publish_clip(clip, cleanup_after=True)
+                        if not uploaded:
+                            self._log(f"⚠️ Clip #{clip.clip_index} retry upload failed. Cleaning up file from disk.")
+                            all_uploaded_successfully = False
+                            # Purge the failed clip from disk so no files remain on disk
+                            if clip.filename:
+                                self.cleanup_file(str(DOWNLOAD_DIR / clip.filename))
+                            if clip.cover_filename:
+                                self.cleanup_file(str(DOWNLOAD_DIR / clip.cover_filename))
+                            sub_path = DOWNLOAD_DIR / f"captions_{self.current_batch.batch_id}_{clip.clip_index}.ass"
+                            if sub_path.is_file():
+                                self.cleanup_file(str(sub_path))
+                            break
+
                     # Wait 3 seconds between uploads to give YouTube Data API breathing room
                     await asyncio.sleep(3)
 
-                remaining = [c for c in self.current_batch.clips if c.status in ("queued", "rendering", "uploading")]
-                if not remaining:
-                    # Clean up all rendered clip files and covers from disk to free storage
-                    freed_batch_mb = 0.0
-                    for c in self.current_batch.clips:
-                        if c.filename:
-                            p = DOWNLOAD_DIR / c.filename
-                            if p.is_file():
-                                try:
-                                    freed_batch_mb += p.stat().st_size / (1024 * 1024)
-                                    p.unlink()
-                                except Exception:
-                                    pass
-                        if c.cover_filename:
-                            cp = DOWNLOAD_DIR / c.cover_filename
-                            if cp.is_file():
-                                try:
-                                    freed_batch_mb += cp.stat().st_size / (1024 * 1024)
-                                    cp.unlink()
-                                except Exception:
-                                    pass
-                        # Also clean up any temporary .ass subtitle files
-                        sub_p = DOWNLOAD_DIR / f"captions_{self.current_batch.batch_id}_{c.clip_index}.ass"
-                        if sub_p.is_file():
+                # Final disk sweep: ensure ALL remaining temporary files for this batch are wiped from disk
+                freed_batch_mb = 0.0
+                for c in self.current_batch.clips:
+                    if c.filename:
+                        p = DOWNLOAD_DIR / c.filename
+                        if p.is_file():
                             try:
-                                freed_batch_mb += sub_p.stat().st_size / (1024 * 1024)
-                                sub_p.unlink()
+                                freed_batch_mb += p.stat().st_size / (1024 * 1024)
+                                p.unlink()
                             except Exception:
                                 pass
-                    if freed_batch_mb > 0:
-                        self.disk_space_cleaned_mb += freed_batch_mb
-                        self.last_cleaned_at = datetime.now(timezone.utc).isoformat()
-                        self._log(f"🧹 Purged {freed_batch_mb:.1f} MB temporary clip files from completed batch.")
+                    if c.cover_filename:
+                        cp = DOWNLOAD_DIR / c.cover_filename
+                        if cp.is_file():
+                            try:
+                                freed_batch_mb += cp.stat().st_size / (1024 * 1024)
+                                cp.unlink()
+                            except Exception:
+                                pass
+                    sub_p = DOWNLOAD_DIR / f"captions_{self.current_batch.batch_id}_{c.clip_index}.ass"
+                    if sub_p.is_file():
+                        try:
+                            freed_batch_mb += sub_p.stat().st_size / (1024 * 1024)
+                            sub_p.unlink()
+                        except Exception:
+                            pass
 
+                if freed_batch_mb > 0:
+                    self.disk_space_cleaned_mb += freed_batch_mb
+                    self.last_cleaned_at = datetime.now(timezone.utc).isoformat()
+                    self._log(f"🧹 Purged {freed_batch_mb:.1f} MB remaining temporary files (all files cleaned from disk).")
+
+                if all_uploaded_successfully and all(c.status == "published" for c in self.current_batch.clips):
                     self.current_batch.status = "completed"
                     self.current_batch = None
                     self.active_clip_id = None
@@ -949,6 +964,11 @@ class AutopilotManager:
                     self.current_step = "completed"
                     self.current_step_label = f"All {total_clips} clips successfully uploaded to YouTube!"
                     self._log(f"🎉 Batch complete! All {total_clips} clips published to YouTube one by one. Cleared active batch & purged temporary storage.")
+                    self._save_state()
+                else:
+                    self.state = "error"
+                    self.current_step = "upload_failed"
+                    self.current_step_label = "Upload stopped after retry. All temporary files cleaned from disk."
                     self._save_state()
             else:
                 # Guest user or manual download mode: all clips rendered and ready for free download

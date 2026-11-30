@@ -368,7 +368,13 @@ async def serve_downloaded_file(filename: str, background_tasks: BackgroundTasks
         raise HTTPException(status_code=404, detail="Requested file not found or expired.")
 
     # Do not delete autopilot clips and cover images so in-browser video & cover previews never break
-    if not (safe_filename.startswith("gta6_short_") or safe_filename.startswith("gta6_cover_") or safe_filename.startswith("autopilot_")):
+    is_autopilot_file = (
+        safe_filename.startswith("gta6_short_")
+        or safe_filename.startswith("gta6_cover_")
+        or safe_filename.startswith("autopilot_")
+        or safe_filename.startswith("video_")
+    )
+    if not is_autopilot_file:
         background_tasks.add_task(remove_file_delayed, str(file_path))
 
     display_name = safe_filename
@@ -1637,7 +1643,7 @@ async def autopilot_retry_upload_endpoint(clip_id: str, background_tasks: Backgr
         for clip in autopilot_manager.current_batch.clips:
             if clip.id == clip_id:
                 async def _do_retry(c=clip):
-                    await autopilot_manager.publish_clip(c, cleanup_after=False)
+                    await autopilot_manager.publish_clip(c, cleanup_after=True)
                 background_tasks.add_task(_do_retry)
                 break
     return autopilot_manager.get_status()
