@@ -594,6 +594,41 @@ describe("AutopilotDashboard", () => {
       expect(screen.getByRole("dialog")).toBeInTheDocument();
       expect(screen.getByText(/Authorizing to upload Short #1/i)).toBeInTheDocument();
     });
+
+    test("should populate URL input when Reuse URL button is clicked on failed issue", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const failedUrlStatus = {
+        ...defaultStatus,
+        is_running: false,
+        state: "error",
+        current_step: "failed",
+        current_step_label: "Download failed for source video",
+        recent_errors: [
+          {
+            title: "Epic GTA 6 Stunt",
+            url: "https://www.youtube.com/watch?v=failed_stunt_vid",
+            stage: "download",
+            error: "Failed to download source: HTTP 403 Forbidden",
+            timestamp: "2026-11-30T12:00:00Z",
+          },
+        ],
+      };
+      mockGetAutopilotStatus.mockResolvedValue(failedUrlStatus);
+      renderWithProvider(<AutopilotDashboard />, store);
+
+      // Assert: Pipeline Issues & Diagnostics card is present with Reuse URL button
+      expect(await screen.findByText(/Pipeline Issues & Diagnostics/i)).toBeInTheDocument();
+      const reuseBtn = await screen.findByRole("button", { name: /Reuse URL/i });
+      expect(reuseBtn).toBeInTheDocument();
+
+      // Act
+      await user.click(reuseBtn);
+
+      // Assert: URL input is populated with the failed URL
+      const urlInput = screen.getByPlaceholderText(/Paste YouTube video or podcast URL/i) as HTMLInputElement;
+      expect(urlInput.value).toBe("https://www.youtube.com/watch?v=failed_stunt_vid");
+    });
   });
 
   describe("Redux state verification test", () => {

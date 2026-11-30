@@ -556,32 +556,46 @@ export function AutopilotDashboard({ onOpenAuth }: AutopilotDashboardProps = {})
 
   // List of failed clips or active issues
   const activeIssues = useMemo(() => {
-    const issues: Array<{ id?: string; title?: string; error: string; timestamp?: string }> = [];
+    const issues: Array<{ id?: string; title?: string; error: string; timestamp?: string; url?: string }> = [];
     if (status?.current_batch?.clips) {
       for (const c of status.current_batch.clips) {
         if (c.status === "failed" && c.error) {
+          const clipUrl = c.source_video_id ? `https://www.youtube.com/watch?v=${c.source_video_id}` : undefined;
           issues.push({
             id: c.id,
-            title: c.hook_title,
+            title: c.hook_title || c.source_title || `Clip #${c.clip_index}`,
             error: c.error,
+            url: clipUrl,
           });
         }
       }
     }
     if (status?.recent_errors && status.recent_errors.length > 0) {
       for (const e of status.recent_errors) {
-        if (!issues.some((i) => i.error === e.error)) {
+        if (!issues.some((i) => i.error === e.error && (i.id === e.clip_id || !e.clip_id))) {
           issues.push({
             id: e.clip_id,
-            title: e.title,
+            title: e.title || (e.url ? "Source Video" : "Pipeline Step Issue"),
             error: e.error,
             timestamp: e.timestamp,
+            url: e.url,
           });
         }
       }
     }
+    // Fallback: If status is in error state and no explicit issue is listed, create one so Issues & Diagnostics (1) is always shown
+    if (issues.length === 0 && (status?.state === "error" || status?.current_step === "failed" || status?.current_step === "upload_failed") && status?.current_step_label) {
+      issues.push({
+        title: "Pipeline Error",
+        error: status.current_step_label,
+      });
+    }
     return issues;
-  }, [status?.current_batch?.clips, status?.recent_errors]);
+  }, [status?.current_batch?.clips, status?.recent_errors, status?.state, status?.current_step, status?.current_step_label]);
+
+  const failedUrl = useMemo(() => {
+    return activeIssues.find((i) => Boolean(i.url))?.url || null;
+  }, [activeIssues]);
 
   const getStateBadge = () => {
     if (!status) return null;
@@ -739,6 +753,24 @@ export function AutopilotDashboard({ onOpenAuth }: AutopilotDashboardProps = {})
               <span>{isAuthenticated ? "Clip & Upload 6 Shorts" : "Clip 6 Shorts (Free Download)"}</span>
             </button>
           </div>
+          {failedUrl && !customUrl && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs animate-in fade-in">
+              <span className="text-red-400 font-semibold flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5" />
+                Last failed URL:
+              </span>
+              <span className="font-mono text-[11px] text-zinc-300 truncate max-w-sm bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
+                {failedUrl}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCustomUrl(failedUrl)}
+                className="cursor-pointer text-indigo-400 hover:text-indigo-300 font-semibold underline text-xs"
+              >
+                Restore &amp; Reuse
+              </button>
+            </div>
+          )}
           <p className="text-[11px] text-zinc-400 pt-0.5">
             {isAuthenticated ? (
               <span className="text-zinc-300">
@@ -1329,9 +1361,55 @@ export function AutopilotDashboard({ onOpenAuth }: AutopilotDashboardProps = {})
                   <p className="text-red-300 font-mono text-[11px] leading-relaxed">
                     {issue.error}
                   </p>
+                  {issue.url && (
+                    <p className="text-zinc-400 font-mono text-[11px] truncate max-w-lg pt-0.5 flex items-center gap-1.5">
+                      <span className="text-zinc-500">URL:</span>
+                      <span className="text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-800 select-all">{issue.url}</span>
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {issue.url && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomUrl(issue.url!);
+                        const el = document.getElementById("autopilot-url-input");
+                        if (el) {
+                          el.focus();
+                          el.scrollIntoView?.({ behavior: "smooth", block: "center" });
+                        }
+                        setSuccessMsg("Populated URL from failed item into input box. Ready to retry!");
+                        setTimeout(() => setSuccessMsg(null), 3000);
+                      }}
+                      className="cursor-pointer flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold bg-indigo-600/30 text-indigo-200 hover:bg-indigo-600/50 border border-indigo-500/40 transition-all shadow-sm active:scale-95"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reuse URL</span>
+                    </button>
+                  )}
+
+                  {issue.url && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(issue.url!, issue.id || String(idx))}
+                      className="cursor-pointer flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold bg-zinc-800 text-zinc-300 hover:bg-zinc-700 border border-zinc-700 transition-all active:scale-95"
+                    >
+                      {copiedId === (issue.id || String(idx)) ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <span className="text-emerald-400 font-bold">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                          <span>Copy URL</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
                   {(!ytStatus?.connected || issue.error.toLowerCase().includes("token") || issue.error.toLowerCase().includes("connect")) && (
                     <button
                       type="button"

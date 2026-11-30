@@ -431,6 +431,7 @@ class AutopilotManager:
             self.current_step_label = f"Failed to download source: {dl_err}"
             self.recent_errors.insert(0, {
                 "title": vid_title,
+                "url": vid_url,
                 "stage": "download",
                 "error": str(dl_err),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -447,6 +448,13 @@ class AutopilotManager:
             self.state = "error"
             self.current_step = "failed"
             self.current_step_label = "Downloaded source video not found on disk"
+            self.recent_errors.insert(0, {
+                "title": vid_title,
+                "url": vid_url,
+                "stage": "download",
+                "error": "Downloaded source video not found on disk",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
             self._save_state()
             return None
 
@@ -969,6 +977,14 @@ class AutopilotManager:
                     self.state = "error"
                     self.current_step = "upload_failed"
                     self.current_step_label = "Upload stopped after retry. All temporary files cleaned from disk."
+                    if not any(e.get("url") == vid_url for e in self.recent_errors[:3]):
+                        self.recent_errors.insert(0, {
+                            "title": vid_title,
+                            "url": vid_url,
+                            "stage": "upload",
+                            "error": "Upload stopped after retry. Files cleaned from disk.",
+                            "timestamp": datetime.now(timezone.utc).isoformat(),
+                        })
                     self._save_state()
             else:
                 # Guest user or manual download mode: all clips rendered and ready for free download
@@ -992,6 +1008,7 @@ class AutopilotManager:
             self.current_step_label = f"Batch processing failed: {e}"
             self.recent_errors.insert(0, {
                 "title": vid_title,
+                "url": vid_url,
                 "stage": "batch",
                 "error": str(e),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -1005,6 +1022,8 @@ class AutopilotManager:
             return False
 
         clip_path = str(DOWNLOAD_DIR / clip.filename)
+        clip_url = f"https://www.youtube.com/watch?v={clip.source_video_id}" if clip.source_video_id else None
+        clip_display_title = clip.hook_title or (self.current_batch.source_title if self.current_batch else f"Clip #{clip.clip_index}")
         if not os.path.exists(clip_path):
             self._log(f"⚠️ Clip file not found on disk: {clip.filename}")
             clip.status = "failed"
@@ -1012,7 +1031,8 @@ class AutopilotManager:
             clip.error = "Rendered video file not found on disk"
             self.recent_errors.insert(0, {
                 "clip_id": clip.id,
-                "title": clip.hook_title,
+                "title": clip_display_title,
+                "url": clip_url,
                 "stage": "upload",
                 "error": "Rendered video file not found on disk",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -1150,7 +1170,8 @@ class AutopilotManager:
             clip.error = err_msg
             self.recent_errors.insert(0, {
                 "clip_id": clip.id,
-                "title": clip.hook_title,
+                "title": clip_display_title,
+                "url": clip_url,
                 "stage": "upload",
                 "error": err_msg,
                 "timestamp": datetime.now(timezone.utc).isoformat(),

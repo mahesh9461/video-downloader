@@ -312,6 +312,7 @@ class AutopilotPublishedVideo(BaseModel):
 class AutopilotIssue(BaseModel):
     clip_id: Optional[str] = None
     title: Optional[str] = None
+    url: Optional[str] = None
     stage: Optional[str] = "upload"
     error: str
     timestamp: str

@@ -1598,7 +1598,8 @@ async def autopilot_trigger_endpoint(
                 autopilot_manager.current_step = "failed"
                 autopilot_manager.current_step_label = f"Failed URL: {e}"
                 autopilot_manager.recent_errors.insert(0, {
-                    "title": url,
+                    "title": vid_title if "vid_title" in locals() and vid_title else url,
+                    "url": url,
                     "stage": "download",
                     "error": str(e),
                     "timestamp": datetime.now(timezone.utc).isoformat(),

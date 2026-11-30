@@ -246,6 +246,7 @@ export interface YouTubeChannelsResponse {
 export interface AutopilotIssue {
   clip_id?: string;
   title?: string;
+  url?: string;
   stage?: string;
   error: string;
   timestamp: string;
