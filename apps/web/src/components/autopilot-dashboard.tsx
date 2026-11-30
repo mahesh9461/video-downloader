@@ -1162,7 +1162,7 @@ export function AutopilotDashboard({ onOpenAuth }: AutopilotDashboardProps = {})
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-red-600/20 text-red-400 border border-red-600/30">
-                  Short #{activeClip.clip_index} Preview
+                  {activeClip.layout === "horizontal" || (activeClip.duration && activeClip.duration > 90) ? "Video" : "Short"} #{activeClip.clip_index} Preview
                 </span>
                 <span className="text-xs text-zinc-400">
                   Duration: {activeClip.duration !== undefined ? activeClip.duration.toFixed(0) : "30"}s • Layout: {activeClip.layout}
@@ -1491,7 +1491,7 @@ export function AutopilotDashboard({ onOpenAuth }: AutopilotDashboardProps = {})
                 key={clip.id}
                 role="button"
                 tabIndex={0}
-                aria-label={`Select Short #${clip.clip_index}: ${clip.hook_title}`}
+                aria-label={`Select ${clip.layout === "horizontal" || clip.layout === "landscape" || clip.layout === "16:9" ? "Video" : "Short"} #${clip.clip_index}: ${clip.hook_title}`}
                 onClick={() => setSelectedPreviewClipId(clip.id)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -1927,8 +1927,8 @@ export function AutopilotDashboard({ onOpenAuth }: AutopilotDashboardProps = {})
                   </h3>
                   <p className="text-xs text-zinc-400">
                     {connectingTargetClip
-                      ? `Authorizing to upload Short #${connectingTargetClip.clip_index}: "${connectingTargetClip.hook_title}"`
-                      : "Connect your channel to auto-publish daily GTA 6 Shorts."}
+                      ? `Authorizing to upload ${connectingTargetClip.layout === "horizontal" || (connectingTargetClip.duration && connectingTargetClip.duration > 90) ? "Video" : "Short"} #${connectingTargetClip.clip_index}: "${connectingTargetClip.hook_title}"`
+                      : "Connect your channel to auto-publish daily videos."}
                   </p>
                 </div>
               </div>
@@ -2024,7 +2024,7 @@ export function AutopilotDashboard({ onOpenAuth }: AutopilotDashboardProps = {})
                   {isConnectingYt
                     ? "Verifying & Saving..."
                     : connectingTargetClip
-                    ? `Connect & Upload Short #${connectingTargetClip.clip_index}`
+                    ? `Connect & Upload ${connectingTargetClip.layout === "horizontal" || (connectingTargetClip.duration && connectingTargetClip.duration > 90) ? "Video" : "Short"} #${connectingTargetClip.clip_index}`
                     : "Apply Token & Connect Channel"}
                 </button>
               </form>

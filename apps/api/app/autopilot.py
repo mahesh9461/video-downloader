@@ -592,7 +592,8 @@ class AutopilotManager:
                 audio_choice = custom_audio_list[idx % len(custom_audio_list)] if custom_audio_list else PROCEDURAL_MUSIC_FALLBACKS[idx % len(PROCEDURAL_MUSIC_FALLBACKS)]
                 scheduled_epoch = now_ts + 60 + (idx * self.upload_interval_seconds)
                 scheduled_iso = datetime.fromtimestamp(scheduled_epoch, tz=timezone.utc).isoformat()
-                output_filename = f"gta6_short_{batch_id}_{clip_index}.mp4"
+                clip_type = "Video" if dur_mode == "long" else "Short"
+                output_filename = f"video_{batch_id}_{clip_index}.mp4" if dur_mode == "long" else f"gta6_short_{batch_id}_{clip_index}.mp4"
 
                 clip_layout = "horizontal" if dur_mode == "long" else (effective_layout or profile["layout"])
                 clip_pb_color = effective_pb_color or profile["progress_bar_color"]
@@ -699,11 +700,12 @@ class AutopilotManager:
                     clip.hook_title = final_hook
                     clip.hook_style = render_hook_style
 
+                clip_type = "Video" if dur_mode == "long" else "Short"
                 clip.current_step = "hook_created"
                 clip.step_description = f"Hook created: '{clip.hook_title}'" if text_overlay_enabled else "Hook overlay disabled by global settings"
                 self.current_step = "hook_created"
-                self.current_step_label = f"Short #{clip_index}: Created viral hook '{clip.hook_title}'" if text_overlay_enabled else f"Short #{clip_index}: Hook overlay off"
-                self._log(f"🎣 Hook for Short #{clip_index}: '{clip.hook_title}' (overlay_enabled={text_overlay_enabled}, position={hook_position})")
+                self.current_step_label = f"{clip_type} #{clip_index}: Created viral hook '{clip.hook_title}'" if text_overlay_enabled else f"{clip_type} #{clip_index}: Hook overlay off"
+                self._log(f"🎣 Hook for {clip_type} #{clip_index}: '{clip.hook_title}' (overlay_enabled={text_overlay_enabled}, position={hook_position})")
                 self._save_state()
 
                 # Substep 2: Text Styling & Song ("now this is the text thing song")
@@ -731,7 +733,7 @@ class AutopilotManager:
                 self._save_state()
 
                 # Substep 3: Low-CPU Video Rendering
-                output_filename = f"gta6_short_{batch_id}_{clip_index}.mp4"
+                output_filename = f"video_{batch_id}_{clip_index}.mp4" if dur_mode == "long" else f"gta6_short_{batch_id}_{clip_index}.mp4"
                 output_path = str(DOWNLOAD_DIR / output_filename)
                 clip.status = "rendering"
                 clip.current_step = "rendering"
@@ -754,7 +756,7 @@ class AutopilotManager:
                         generate_ass_subtitles(extracted_cues, cand.start_time, cand.end_time, sub_file)
                         if os.path.exists(sub_file) and os.path.getsize(sub_file) > 0:
                             subtitles_file_path = sub_file
-                            self._log(f"📝 Burned kinetic subtitles into Short #{clip_index}")
+                            self._log(f"📝 Burned kinetic subtitles into {clip_type} #{clip_index}")
                     except Exception as sub_err:
                         logger.debug("Subtitle burn notice for clip #%d: %s", clip_index, sub_err)
 
@@ -836,7 +838,7 @@ class AutopilotManager:
                         if os.path.exists(cover_output_path):
                             clip.cover_filename = cover_filename
                             clip.cover_url = f"/api/file/{cover_filename}"
-                            self._log(f"🖼️ Generated Full HD viral cover for Short #{clip_index}: {cover_filename}")
+                            self._log(f"🖼️ Generated Full HD viral cover for {clip_type} #{clip_index}: {cover_filename}")
 
                             # Concat / slap the cover image onto the video as the opening frame (0.35s)
                             # so YouTube Shorts automatically uses this cover image on mobile feeds & Shorts player
@@ -850,11 +852,11 @@ class AutopilotManager:
                             )
                             if merged_ok and os.path.exists(merged_temp_path) and os.path.getsize(merged_temp_path) > 0:
                                 os.replace(merged_temp_path, output_path)
-                                self._log(f"🎯 Concat slapped cover as opening frame on Short #{clip_index}")
+                                self._log(f"🎯 Concat slapped cover as opening frame on {clip_type} #{clip_index}")
                     except Exception as cover_err:
                         logger.debug("Cover image generation skipped: %s", cover_err)
                 else:
-                    self._log(f"⏭️ Cover thumbnail generation skipped for Short #{clip_index} (disabled in global settings)")
+                    self._log(f"⏭️ Cover thumbnail generation skipped for {clip_type} #{clip_index} (disabled in global settings)")
 
                 if os.path.exists(output_path):
                     try:
@@ -1080,7 +1082,7 @@ class AutopilotManager:
             clip.youtube_video_id = vid_id
             clip.youtube_url = yt_url
             self.daily_uploads_count += 1
-            self._log(f"🎉 Successfully uploaded Short #{clip.clip_index}! URL: {yt_url}")
+            self._log(f"🎉 Successfully uploaded {video_kind} #{clip.clip_index}! URL: {yt_url}")
 
             # Record in all_published_videos list
             pub_item = {
@@ -1116,13 +1118,13 @@ class AutopilotManager:
 
             self.state = "queued"
             self.current_step = "published"
-            self.current_step_label = f"Published Short #{clip.clip_index}! URL: {yt_url}"
+            self.current_step_label = f"Published {video_kind} #{clip.clip_index}! URL: {yt_url}"
             self._save_state()
             return True
 
         except Exception as err:
             err_msg = str(err)
-            self._log(f"❌ Upload failed for Short #{clip.clip_index}: {err_msg}")
+            self._log(f"❌ Upload failed for {video_kind} #{clip.clip_index}: {err_msg}")
             clip.status = "failed"
             clip.current_step = "failed"
             clip.error = err_msg
@@ -1135,7 +1137,7 @@ class AutopilotManager:
             })
             self.state = "error"
             self.current_step = "failed"
-            self.current_step_label = f"Short #{clip.clip_index} upload failed: {err_msg}"
+            self.current_step_label = f"{video_kind} #{clip.clip_index} upload failed: {err_msg}"
             self._save_state()
             return False
 

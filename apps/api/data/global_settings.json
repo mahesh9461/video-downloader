@@ -14,7 +14,7 @@
     "position": "center"
   },
   "audio_mix": {
-    "background_music": "vice_city_synth",
+    "background_music": "suspense_lofi",
     "music_volume": 0.4,
     "original_audio_volume": 1.0,
     "ducking_enabled": true
@@ -31,5 +31,5 @@
     "Shorts"
   ],
   "active_channel_id": null,
-  "updated_at": "2026-11-30T07:19:50.032014+00:00"
+  "updated_at": "2026-11-30T09:46:14.871113+00:00"
 }

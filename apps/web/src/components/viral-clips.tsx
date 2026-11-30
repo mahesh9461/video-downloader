@@ -380,12 +380,14 @@ export function ViralClips() {
         setSelectedClip(res.clips[0]);
         if (textOverlayEnabled && res.clips[0]?.hook_title) {
           setHookTitle(res.clips[0].hook_title);
-          setYtTitle(`${res.clips[0].hook_title} #Shorts`.substring(0, 100));
+          const suffix = durationMode === "long" ? "" : " #Shorts";
+          setYtTitle(`${res.clips[0].hook_title}${suffix}`.substring(0, 100));
         } else {
           if (!textOverlayEnabled) {
             setHookTitle("");
           }
-          setYtTitle(`${res.title || "Viral Short"} #Shorts`.substring(0, 100));
+          const suffix = durationMode === "long" ? "" : " #Shorts";
+          setYtTitle(`${res.title || (durationMode === "long" ? "Video Highlights" : "Viral Short")}${suffix}`.substring(0, 100));
         }
         setCurrentStep(2); // Advance to Edit Details
         success(`Discovered ${res.clips.length} viral hook moments!`);
@@ -430,7 +432,7 @@ export function ViralClips() {
 
       setRenderProgress(100);
       setRenderedClip(res);
-      success("Viral Short ready in 9:16 vertical format!");
+      success(layout === "horizontal" ? "Long video ready in 16:9 Full HD format!" : "Viral Short ready in 9:16 vertical format!");
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : "Failed to render viral clip.";
       setRenderError(errorMsg);
