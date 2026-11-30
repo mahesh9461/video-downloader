@@ -132,6 +132,32 @@ It literally doubles your output.
         assert all(c.viral_score > 0 for c in clips)
         assert clips[0].start_time < clips[1].start_time
 
+    def test_analyze_and_score_clips_long_mode_dynamic_count(self):
+        # 30-minute video with 7-minute clips (420s) -> 1800 // 420 = 4 clips
+        clips_30m = analyze_and_score_clips(
+            None,
+            total_duration=1800.0,
+            video_title="GTA 6 Full Walkthrough 30m",
+            min_duration=390,
+            max_duration=450,
+            max_clips=6,
+            duration_mode="long",
+        )
+        assert len(clips_30m) == 4
+        assert all(c.duration >= 60.0 for c in clips_30m)
+
+        # 1-hour video with 7-minute clips (420s) -> 3600 // 420 = 8, capped at max_clips=6
+        clips_1h = analyze_and_score_clips(
+            None,
+            total_duration=3600.0,
+            video_title="GTA 6 Full Walkthrough 1h",
+            min_duration=390,
+            max_duration=450,
+            max_clips=6,
+            duration_mode="long",
+        )
+        assert len(clips_1h) == 6
+
     def test_parse_json3_captions(self):
         raw_json = {
             "events": [

@@ -904,8 +904,15 @@ def _generate_fallback_candidates(
             )
         ]
 
-    step = (total_duration - effective_clip_len) / max(1, max_clips)
-    for i in range(max_clips):
+    # Dynamically cap fallback segments to avoid excessive overlap in long mode
+    if duration_mode == "long":
+        feasible_clips = max(1, int(total_duration // max(1, effective_clip_len)))
+        effective_max_clips = min(max_clips, feasible_clips)
+    else:
+        effective_max_clips = max_clips
+
+    step = (total_duration - effective_clip_len) / max(1, effective_max_clips)
+    for i in range(effective_max_clips):
         start = round(i * step, 1)
         end = round(min(total_duration, start + effective_clip_len), 1)
         score = max(72, 96 - (i * 3))

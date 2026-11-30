@@ -452,8 +452,8 @@ class AutopilotManager:
 
         src_size_mb = os.path.getsize(source_path) / (1024 * 1024)
         self.current_step = "analyzing"
-        self.current_step_label = f"Analyzing 6 viral moments & retention cues ({src_size_mb:.1f} MB source)..."
-        self._log(f"📦 Downloaded source ({src_size_mb:.1f} MB). Analyzing 6 viral segments...")
+        self.current_step_label = f"Analyzing viral moments & retention cues ({src_size_mb:.1f} MB source)..."
+        self._log(f"📦 Downloaded source ({src_size_mb:.1f} MB). Analyzing viral segments...")
         self._save_state()
 
         try:
@@ -515,16 +515,22 @@ class AutopilotManager:
             total_dur = video_info.get("duration") or 300
 
             # Analyze and score clips to discover the most viral highlights
-            # short mode: <30s (typically 15-28s); long mode: custom duration (e.g. 5-6 min = 300-360s)
+            # short mode: <30s (typically 15-28s); long mode: custom duration (e.g. 5-6 min = 300-360s, 7 min = 420s)
             if dur_mode == "long":
                 target_long_sec = (global_settings and getattr(global_settings, "long_clip_duration_seconds", None)) or 240
                 raw_min = max(60.0, float(target_long_sec - 30))
                 raw_max = min(total_dur, float(target_long_sec + 30))
                 raw_default_clip_len = min(total_dur, float(target_long_sec))
+                # Dynamic clip count: up to 6 clips if the video is long enough,
+                # or as many clips as fit the video duration (e.g. 1 hour with 7m clips -> 6 clips; 30m with 7m clips -> 4 clips)
+                max_possible = max(1, int(total_dur // target_long_sec))
+                target_slice_count = min(6, max_possible)
             else:
+                target_long_sec = 240
                 raw_min = 15.0
                 raw_max = 28.0
                 raw_default_clip_len = 25.0
+                target_slice_count = 6
 
             raw_candidates = analyze_and_score_clips(
                 cues=cues,
@@ -532,20 +538,19 @@ class AutopilotManager:
                 video_title=vid_title,
                 min_duration=int(raw_min),
                 max_duration=int(raw_max),
-                max_clips=12,
+                max_clips=max(12, target_slice_count),
                 video_id=vid_id,
                 duration_mode=dur_mode,
             )
 
-            # Pick the top 6 highest-scoring viral moments
+            # Pick the top highest-scoring viral moments up to target_slice_count
             clip_candidates = sorted(
                 raw_candidates,
                 key=lambda c: getattr(c, "viral_score", 0.0),
                 reverse=True,
-            )[:6]
+            )[:target_slice_count]
 
             # Ensure we have segments
-            target_slice_count = 6 if dur_mode == "short" else min(3, max(1, int(total_dur // 180) or 1))
             while len(clip_candidates) < target_slice_count:
                 idx = len(clip_candidates)
                 step = total_dur / float(target_slice_count + 1)
@@ -571,7 +576,7 @@ class AutopilotManager:
                     speaker_tracking_applied=True,
                 ))
 
-            # Pre-populate batch so UI immediately sees all 6 planned clips upon refresh
+            # Pre-populate batch so UI immediately sees all planned clips upon refresh
             custom_audio_list = self.get_custom_audio_files()
             now_ts = time.time()
             preliminary_clips: List[AutopilotClipItem] = []
@@ -581,7 +586,7 @@ class AutopilotManager:
             effective_pb_color = getattr(global_settings, "progress_bar_color", None) if global_settings else None
             effective_hook_style = (global_settings.text_overlay.hook_style if (global_settings and getattr(global_settings, "text_overlay", None) and global_settings.text_overlay) else None)
 
-            for idx, cand in enumerate(clip_candidates[:6]):
+            for idx, cand in enumerate(clip_candidates):
                 clip_index = idx + 1
                 profile = STYLE_PROFILES[idx % len(STYLE_PROFILES)]
                 audio_choice = custom_audio_list[idx % len(custom_audio_list)] if custom_audio_list else PROCEDURAL_MUSIC_FALLBACKS[idx % len(PROCEDURAL_MUSIC_FALLBACKS)]
@@ -631,11 +636,11 @@ class AutopilotManager:
             self.current_batch = batch
             self._save_state()
 
-            # Step 3: Sequential Low-CPU Rendering of the 6 Clips
+            # Step 3: Sequential Low-CPU Rendering of the Clips
             # Load user global settings if present to respect text overlay, audio mix, and cover image settings
             global_settings = await load_effective_global_settings(user_id=user_id)
 
-            for idx, cand in enumerate(clip_candidates[:6]):
+            for idx, cand in enumerate(clip_candidates):
                 if self.cancel_requested:
                     self._log("🛑 Rendering loop stopped by user cancellation.")
                     break
@@ -733,7 +738,7 @@ class AutopilotManager:
                 format_desc = "Full HD horizontal 16:9" if dur_mode == "long" else "9:16 vertical"
                 clip.step_description = f"Rendering {format_desc} video with low CPU mode..."
                 self.current_step = "rendering"
-                self.current_step_label = f"Rendering Clip #{clip_index}/{len(clip_candidates[:target_slice_count])} (threads=2)..."
+                self.current_step_label = f"Rendering Clip #{clip_index}/{len(clip_candidates)} (threads=2)..."
                 self._log(f"🎬 Rendering Clip {clip_index} ({format_desc}, layout={clip.layout}, threads=2): hook='{render_hook_title}' style='{render_hook_style}'")
                 self._save_state()
 
@@ -887,15 +892,16 @@ class AutopilotManager:
             except Exception as sb_err:
                 logger.debug("Supabase batch sync hook error: %s", sb_err)
 
-            # Sequential auto-upload of all 6 clips one by one (requires authenticated user)
+            # Sequential auto-upload of all clips one by one (requires authenticated user)
             can_upload = bool(user_id) and sequential_upload
             if can_upload and self.current_batch and self.current_batch.clips:
-                self._log("🚀 Starting sequential auto-upload: uploading all 6 clips to YouTube one by one...")
+                total_clips = len(self.current_batch.clips)
+                self._log(f"🚀 Starting sequential auto-upload: uploading {total_clips} clips to YouTube one by one...")
                 for clip in self.current_batch.clips:
-                    self._log(f"📤 Uploading Short #{clip.clip_index}/6: '{clip.hook_title}'")
+                    self._log(f"📤 Uploading Clip #{clip.clip_index}/{total_clips}: '{clip.hook_title}'")
                     uploaded = await self.publish_clip(clip, cleanup_after=False)
                     if not uploaded:
-                        self._log(f"⚠️ Short #{clip.clip_index} upload paused/failed. Stopping sequential upload.")
+                        self._log(f"⚠️ Clip #{clip.clip_index} upload paused/failed. Stopping sequential upload.")
                         break
                     # Wait 3 seconds between uploads to give YouTube Data API breathing room
                     await asyncio.sleep(3)
@@ -939,17 +945,18 @@ class AutopilotManager:
                     self.active_clip_id = None
                     self.state = "idle"
                     self.current_step = "completed"
-                    self.current_step_label = "All 6 clips successfully uploaded to YouTube!"
-                    self._log("🎉 Batch complete! All 6 clips published to YouTube one by one. Cleared active batch & purged temporary storage.")
+                    self.current_step_label = f"All {total_clips} clips successfully uploaded to YouTube!"
+                    self._log(f"🎉 Batch complete! All {total_clips} clips published to YouTube one by one. Cleared active batch & purged temporary storage.")
                     self._save_state()
             else:
-                # Guest user or manual download mode: all 6 clips rendered and ready for free download
+                # Guest user or manual download mode: all clips rendered and ready for free download
                 if self.current_batch:
+                    total_clips = len(self.current_batch.clips)
                     self.current_batch.status = "ready"
                     self.state = "idle"
                     self.current_step = "preview_ready"
-                    self.current_step_label = "6 Shorts ready for free download! (Sign in to auto-upload to YouTube)"
-                    self._log("🎉 All 6 clips rendered & ready for free download! Sign in to auto-upload directly to YouTube.")
+                    self.current_step_label = f"{total_clips} Clips ready for free download! (Sign in to auto-upload to YouTube)"
+                    self._log(f"🎉 All {total_clips} clips rendered & ready for free download! Sign in to auto-upload directly to YouTube.")
                     self._save_state()
 
             return self.current_batch
