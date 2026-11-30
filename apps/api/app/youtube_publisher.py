@@ -668,10 +668,14 @@ async def get_valid_channel_token(channel_id: Optional[str] = None) -> Optional[
         access_token = channel_rec.get("access_token")
 
         needs_refresh = (not access_token) or (expires_at is not None and time.time() >= (float(expires_at) - 60))
-        if needs_refresh and channel_rec.get("refresh_token"):
-            refreshed = await refresh_access_token(channel_id=target_id)
-            if refreshed:
-                return refreshed
+        if needs_refresh:
+            if channel_rec.get("refresh_token"):
+                refreshed = await refresh_access_token(channel_id=target_id)
+                if refreshed:
+                    return refreshed
+            # If it needed refresh but could not be refreshed, do not return the stale expired token
+            logger.warning("Channel %s access token is expired and could not be refreshed", target_id)
+            return None
 
         if access_token:
             return access_token
@@ -917,7 +921,7 @@ async def publish_short_video(
     if not token:
         token = await refresh_access_token(channel_id)
     if not token:
-        raise ValueError("No YouTube access token available. Please connect your YouTube channel or provide an access token.")
+        raise ValueError("No YouTube access token available. YouTube connection expired or not connected. Please click 'Connect YouTube Channel' or 'Sign In with Google' to re-authorize.")
 
     video_path = DOWNLOAD_DIR / filename
     if not video_path.is_file():
