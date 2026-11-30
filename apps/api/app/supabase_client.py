@@ -14,6 +14,7 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 import httpx
+import app.config  # noqa: F401
 
 logger = logging.getLogger("video_downloader.supabase")
 

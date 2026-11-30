@@ -716,6 +716,7 @@ class AutopilotManager:
                 clip.progress_bar_color = pb_color
                 if dur_mode == "long":
                     clip.layout = "horizontal"
+                    progress_bar_enabled = False
                 else:
                     clip.layout = (global_settings and global_settings.layout) or profile["layout"]
                 clip.step_description = f"Overlay: {clip.hook_style} ({pb_color} bar) • Song: {audio_choice}"

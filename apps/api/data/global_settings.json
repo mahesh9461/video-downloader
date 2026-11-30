@@ -3,7 +3,7 @@
   "duration_mode": "long",
   "long_clip_duration_seconds": 450,
   "layout": "horizontal",
-  "progress_bar": true,
+  "progress_bar": false,
   "progress_bar_color": "cyan",
   "text_overlay": {
     "enabled": false,

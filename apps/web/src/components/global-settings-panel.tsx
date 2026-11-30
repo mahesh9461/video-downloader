@@ -646,6 +646,33 @@ export function GlobalSettingsPanel({
                   ))}
                 </div>
               </div>
+
+              <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-zinc-300">
+                    Kinetic Progress Bar Line
+                  </label>
+                  <p className="text-[11px] text-zinc-400">
+                    Draws a colored line at the bottom of the video that fills from left to right as the video plays. Recommended: OFF for clean horizontal videos.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings((prev) => ({
+                      ...prev,
+                      progress_bar: !prev.progress_bar,
+                    }))
+                  }
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors min-h-[36px] shrink-0 ${
+                    settings.progress_bar
+                      ? "bg-cyan-500/20 border-cyan-400 text-cyan-300"
+                      : "bg-zinc-800 border-zinc-700 text-zinc-400"
+                  }`}
+                >
+                  {settings.progress_bar ? "Progress Bar ON" : "Disabled (Clean)"}
+                </button>
+              </div>
             </div>
           )}
 
