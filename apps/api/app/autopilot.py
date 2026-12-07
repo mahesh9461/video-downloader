@@ -650,9 +650,12 @@ class AutopilotManager:
             self.current_batch = batch
             self._save_state()
 
-            # Step 3: Sequential Low-CPU Rendering of the Clips
+            # Step 3: 1-by-1 Render -> Upload -> Cleanup Pipeline
             # Load user global settings if present to respect text overlay, audio mix, and cover image settings
             global_settings = await load_effective_global_settings(user_id=user_id)
+            can_upload = bool(user_id) and sequential_upload
+            total_clips = len(clip_candidates)
+            all_uploaded_successfully = True
 
             for idx, cand in enumerate(clip_candidates):
                 if self.cancel_requested:
@@ -890,13 +893,36 @@ class AutopilotManager:
                 self._log(f"✅ Video preview ready for {video_kind} #{clip_index}: {output_filename}{size_str}")
                 self._save_state()
 
+                # Immediately upload this clip 1-by-1 to YouTube before rendering the next clip
+                if can_upload:
+                    self._log(f"📤 Uploading {video_kind} #{clip.clip_index}/{total_clips} to YouTube immediately: '{clip.hook_title}'")
+                    uploaded = await self.publish_clip(clip, cleanup_after=True)
+                    if not uploaded:
+                        self._log(f"🔄 {video_kind} #{clip.clip_index} upload failed. Retrying once in 4 seconds...")
+                        await asyncio.sleep(4)
+                        uploaded = await self.publish_clip(clip, cleanup_after=True)
+                        if not uploaded:
+                            self._log(f"⚠️ {video_kind} #{clip.clip_index} retry upload failed. Cleaning up file from disk.")
+                            all_uploaded_successfully = False
+                            if clip.filename:
+                                self.cleanup_file(str(DOWNLOAD_DIR / clip.filename))
+                            if clip.cover_filename:
+                                self.cleanup_file(str(DOWNLOAD_DIR / clip.cover_filename))
+                            sub_path = DOWNLOAD_DIR / f"captions_{self.current_batch.batch_id}_{clip.clip_index}.ass"
+                            if sub_path.is_file():
+                                self.cleanup_file(str(sub_path))
+                            break
+                    if idx < total_clips - 1:
+                        await asyncio.sleep(2)
+
             # Step 4: AGGRESSIVE DISK CLEANUP 1 — Delete the raw source video immediately!
             self.cleanup_file(source_path)
 
             self.processed_video_ids.append(vid_id)
             self.state = "queued"
             self.current_batch.status = "queued"
-            self._log(f"✅ Batch {batch_id} ready: 6 GTA 6 Shorts prepared.")
+            if not can_upload:
+                self._log(f"✅ Batch {batch_id} ready: {total_clips} clips prepared.")
             self._save_state()
 
             # Sync batch & source to Supabase cloud database (source first for FK integrity)
@@ -911,35 +937,7 @@ class AutopilotManager:
             except Exception as sb_err:
                 logger.debug("Supabase batch sync hook error: %s", sb_err)
 
-            # Sequential auto-upload of all clips one by one (requires authenticated user)
-            can_upload = bool(user_id) and sequential_upload
             if can_upload and self.current_batch and self.current_batch.clips:
-                total_clips = len(self.current_batch.clips)
-                self._log(f"🚀 Starting sequential auto-upload: uploading {total_clips} clips to YouTube one by one...")
-                all_uploaded_successfully = True
-                for clip in self.current_batch.clips:
-                    self._log(f"📤 Uploading Clip #{clip.clip_index}/{total_clips}: '{clip.hook_title}'")
-                    # Clean up clip immediately upon successful upload so files don't accumulate on disk
-                    uploaded = await self.publish_clip(clip, cleanup_after=True)
-                    if not uploaded:
-                        self._log(f"🔄 Clip #{clip.clip_index} upload failed. Retrying once in 4 seconds...")
-                        await asyncio.sleep(4)
-                        uploaded = await self.publish_clip(clip, cleanup_after=True)
-                        if not uploaded:
-                            self._log(f"⚠️ Clip #{clip.clip_index} retry upload failed. Cleaning up file from disk.")
-                            all_uploaded_successfully = False
-                            # Purge the failed clip from disk so no files remain on disk
-                            if clip.filename:
-                                self.cleanup_file(str(DOWNLOAD_DIR / clip.filename))
-                            if clip.cover_filename:
-                                self.cleanup_file(str(DOWNLOAD_DIR / clip.cover_filename))
-                            sub_path = DOWNLOAD_DIR / f"captions_{self.current_batch.batch_id}_{clip.clip_index}.ass"
-                            if sub_path.is_file():
-                                self.cleanup_file(str(sub_path))
-                            break
-
-                    # Wait 3 seconds between uploads to give YouTube Data API breathing room
-                    await asyncio.sleep(3)
 
                 # Final disk sweep: ensure ALL remaining temporary files for this batch are wiped from disk
                 freed_batch_mb = 0.0
