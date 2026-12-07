@@ -740,16 +740,17 @@ class AutopilotManager:
                 self._log(f"🎵 Text & Song set for Clip #{clip_index}: {clip.hook_style} | {audio_choice}")
                 self._save_state()
 
-                # Substep 3: Low-CPU Video Rendering
+                # Substep 3: Video Rendering (auto threads for long-form 1080p, low-CPU 2 threads for short clips)
+                render_threads = 0 if dur_mode == "long" else 2
                 output_filename = f"video_{batch_id}_{clip_index}.mp4" if dur_mode == "long" else f"gta6_short_{batch_id}_{clip_index}.mp4"
                 output_path = str(DOWNLOAD_DIR / output_filename)
                 clip.status = "rendering"
                 clip.current_step = "rendering"
                 format_desc = "Full HD horizontal 16:9" if dur_mode == "long" else "9:16 vertical"
-                clip.step_description = f"Rendering {format_desc} video with low CPU mode..."
+                clip.step_description = f"Rendering {format_desc} video..."
                 self.current_step = "rendering"
-                self.current_step_label = f"Rendering Clip #{clip_index}/{len(clip_candidates)} (threads=2)..."
-                self._log(f"🎬 Rendering Clip {clip_index} ({format_desc}, layout={clip.layout}, threads=2): hook='{render_hook_title}' style='{render_hook_style}'")
+                self.current_step_label = f"Rendering Clip #{clip_index}/{len(clip_candidates)} (threads={render_threads})..."
+                self._log(f"🎬 Rendering Clip {clip_index} ({format_desc}, layout={clip.layout}, threads={render_threads}): hook='{render_hook_title}' style='{render_hook_style}'")
                 self._save_state()
 
                 render_layout = clip.layout
@@ -797,7 +798,7 @@ class AutopilotManager:
                         progress_bar=pb,
                         progress_bar_color=pb_col,
                         subtitles_path=sub,
-                        threads=2,
+                        threads=render_threads,
                     )
 
                 try:

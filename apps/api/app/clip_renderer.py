@@ -909,9 +909,11 @@ def render_viral_clip(
         ])
 
     thread_str = str(threads) if threads > 0 else "0"
+    encode_preset = "superfast" if clip_duration > 180 else "veryfast"
+    render_timeout = max(300, int(clip_duration * 2.5) + 120)
     cmd.extend([
         "-c:v", "libx264",
-        "-preset", "veryfast",
+        "-preset", encode_preset,
         "-threads", thread_str,
         "-tune", "film",
         "-crf", "18",
@@ -925,13 +927,13 @@ def render_viral_clip(
         output_path,
     ])
 
-    logger.info("Executing viral clip render: %s", " ".join(cmd[:15]))
+    logger.info("Executing viral clip render (timeout=%ds, preset=%s): %s", render_timeout, encode_preset, " ".join(cmd[:15]))
 
     proc = None
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         register_active_subprocess(proc)
-        stdout, stderr = proc.communicate(timeout=300)
+        stdout, stderr = proc.communicate(timeout=render_timeout)
         if proc.returncode != 0:
             err = stderr[-500:] if stderr else "Unknown error"
             logger.error("FFmpeg clip render failed: %s", err)
