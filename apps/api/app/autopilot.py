@@ -357,9 +357,9 @@ class AutopilotManager:
 
         # Prioritize absolute highest HD resolution video stream (1080p, 1440p, 4K, 720p) merged with best audio into MP4
         format_selector = (
-            "bestvideo[height>=1080]+bestaudio/"
-            "bestvideo[height>=720]+bestaudio/"
-            "bestvideo+bestaudio/"
+            "bestvideo*[height>=1080]+bestaudio/"
+            "bestvideo*[height>=720]+bestaudio/"
+            "bestvideo*+bestaudio/"
             "best[height>=720]/"
             "best"
         )
@@ -367,7 +367,11 @@ class AutopilotManager:
         def _download_src():
             import yt_dlp
             last_err = None
-            client_candidates = YOUTUBE_CLIENT_PROFILES if ("youtube" in vid_url or "youtu.be" in vid_url) else [None]
+            client_candidates = (
+                list(YOUTUBE_CLIENT_PROFILES) + [["default"]]
+                if ("youtube" in vid_url or "youtu.be" in vid_url)
+                else [None]
+            )
 
             def _abort_hook(d):
                 if self.cancel_requested:
@@ -406,6 +410,23 @@ class AutopilotManager:
                     raise
                 except Exception as e:
                     last_err = e
+                    # If requested format is unavailable for this client, retry once with yt-dlp's default format
+                    if "Requested format is not available" in str(e):
+                        try:
+                            fallback_opts = dict(ydl_opts)
+                            fallback_opts.pop("format", None)
+                            with yt_dlp.YoutubeDL(fallback_opts) as ydl:
+                                ydl.download([vid_url])
+                            matches = [
+                                p for p in DOWNLOAD_DIR.glob(f"{source_stem}.*")
+                                if not p.name.endswith(".part") and p.stat().st_size > 0
+                            ]
+                            if matches:
+                                return str(matches[0])
+                        except yt_dlp.utils.DownloadCancelled:
+                            raise
+                        except Exception as e2:
+                            last_err = e2
                     continue
 
             if last_err:

@@ -677,11 +677,12 @@ def get_base_ydl_opts(platform: str, client_override: Optional[List[str]] = None
 
     if platform == "youtube":
         clients = client_override if client_override is not None else YOUTUBE_CLIENT_PROFILES[0]
-        opts["extractor_args"] = {
-            "youtube": {
-                "player_client": clients,
+        if clients and clients != ["default"]:
+            opts["extractor_args"] = {
+                "youtube": {
+                    "player_client": clients,
+                }
             }
-        }
     return opts
 
 
