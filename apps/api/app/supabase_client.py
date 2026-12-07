@@ -201,9 +201,15 @@ async def sync_autopilot_batch_supabase(batch_dict: Dict[str, Any]) -> bool:
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            await client.post(batch_endpoint, headers=headers, json=batch_payload)
+            r1 = await client.post(batch_endpoint, headers=headers, json=batch_payload)
+            if r1.status_code not in (200, 201):
+                logger.debug("Supabase batch sync returned HTTP %s: %s", r1.status_code, r1.text[:200])
+                return False
             if clips_payload:
-                await client.post(clips_endpoint, headers=headers, json=clips_payload)
+                r2 = await client.post(clips_endpoint, headers=headers, json=clips_payload)
+                if r2.status_code not in (200, 201):
+                    logger.debug("Supabase clips sync returned HTTP %s: %s", r2.status_code, r2.text[:200])
+                    return False
             logger.info("Successfully synced 6-Short batch %s to Supabase.", batch_dict["batch_id"])
             return True
     except Exception as e:
@@ -251,7 +257,7 @@ async def save_user_channel_supabase(channel_data: Dict[str, Any], user_id: str 
         "thumbnail_url": channel_data.get("thumbnail_url"),
         "access_token": channel_data.get("access_token", ""),
         "refresh_token": channel_data.get("refresh_token"),
-        "expires_at": channel_data.get("expires_at"),
+        "token_expiry": channel_data.get("expires_at") or channel_data.get("token_expiry"),
         "is_default": bool(channel_data.get("is_default", False)),
     }
     for field in ("description", "tags", "category_id", "category_name", "made_for_kids", "ai_generated", "paid_promotion", "game_title"):

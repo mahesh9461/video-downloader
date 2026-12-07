@@ -464,20 +464,22 @@ def download_youtube_innertube_stream(
     title = stream_map.get("_title", "video")
 
     target_stream = stream_map.get(format_id)
-    if not target_stream:
+    if not isinstance(target_stream, dict):
+        target_stream = None
+        dict_streams = [s for s in stream_map.values() if isinstance(s, dict)]
         # Fallback to audio or best available video stream
         if "audio" in format_id:
-            for fid, s in stream_map.items():
+            for s in dict_streams:
                 if s.get("is_audio"):
                     target_stream = s
                     break
         else:
-            for fid, s in stream_map.items():
+            for s in dict_streams:
                 if not s.get("is_audio"):
                     target_stream = s
                     break
-        if not target_stream and stream_map:
-            target_stream = next(iter(stream_map.values()))
+        if not target_stream and dict_streams:
+            target_stream = dict_streams[0]
 
     if not target_stream or not target_stream.get("url"):
         return None

@@ -82,9 +82,25 @@ export function GlobalSettingsPanel({
           if (cached) {
             try {
               const parsed = JSON.parse(cached);
-              if (mounted) {
-                setSettings(parsed);
-                onSettingsChange?.(parsed);
+              if (mounted && parsed && typeof parsed === "object") {
+                const merged: GlobalSettings = {
+                  ...DEFAULT_GLOBAL_SETTINGS,
+                  ...parsed,
+                  text_overlay: {
+                    ...DEFAULT_GLOBAL_SETTINGS.text_overlay,
+                    ...(parsed.text_overlay || {}),
+                  },
+                  audio_mix: {
+                    ...DEFAULT_GLOBAL_SETTINGS.audio_mix,
+                    ...(parsed.audio_mix || {}),
+                  },
+                  cover_image: {
+                    ...DEFAULT_GLOBAL_SETTINGS.cover_image,
+                    ...(parsed.cover_image || {}),
+                  },
+                };
+                setSettings(merged);
+                onSettingsChange?.(merged);
               }
             } catch {}
           }

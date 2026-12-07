@@ -1515,7 +1515,7 @@ export function ViralClips() {
                     type="button"
                     variant="outline"
                     onClick={() => setCurrentStep(3)}
-                    disabled={isPublishingYt}
+                    disabled={isPublishingYt || !renderedClip}
                   >
                     <ChevronLeft className="w-4 h-4 mr-1" /> Back
                   </Button>
@@ -1655,7 +1655,7 @@ export function ViralClips() {
                 type="submit"
                 variant="primary"
                 size="sm"
-                disabled={isPublishingYt}
+                disabled={isPublishingYt || !renderedClip}
                 className="bg-red-600 hover:bg-red-500 text-white font-bold"
               >
                 {isPublishingYt ? (

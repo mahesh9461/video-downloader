@@ -644,7 +644,13 @@ def analyze_and_score_clips(
     sentences = group_words_into_sentences(cues)
     if not sentences:
         return _generate_fallback_candidates(
-            total_duration, video_title, int(min_d), max_clips, video_id=video_id, thumbnail_url=thumb
+            total_duration,
+            video_title,
+            int(min_d),
+            max_clips,
+            video_id=video_id,
+            thumbnail_url=thumb,
+            duration_mode=duration_mode,
         )
 
     candidate_windows = build_sentence_aligned_windows(
@@ -750,11 +756,19 @@ def analyze_and_score_clips(
                 merged = orig.copy()
                 if "viral_score" in rc and isinstance(rc["viral_score"], (int, float)):
                     merged["viral_score"] = int(rc["viral_score"])
-                if "start_time" in rc and isinstance(rc["start_time"], (int, float)):
-                    merged["start_time"] = round(float(rc["start_time"]), 1)
-                if "end_time" in rc and isinstance(rc["end_time"], (int, float)):
-                    merged["end_time"] = round(float(rc["end_time"]), 1)
-                    merged["duration"] = round(merged["end_time"] - merged["start_time"], 1)
+                if (
+                    "start_time" in rc
+                    and "end_time" in rc
+                    and isinstance(rc["start_time"], (int, float))
+                    and isinstance(rc["end_time"], (int, float))
+                ):
+                    llm_start = round(max(0.0, float(rc["start_time"])), 1)
+                    llm_end = round(min(total_duration, float(rc["end_time"])), 1)
+                    llm_dur = round(llm_end - llm_start, 1)
+                    if min_d <= llm_dur <= max_d:
+                        merged["start_time"] = llm_start
+                        merged["end_time"] = llm_end
+                        merged["duration"] = llm_dur
                 if rc.get("hook_title"):
                     merged["hook_title"] = rc["hook_title"].strip().upper()
                 if rc.get("loop_rating"):
@@ -810,7 +824,13 @@ def analyze_and_score_clips(
 
     if not selected:
         return _generate_fallback_candidates(
-            total_duration, video_title, int(min_d), max_clips, video_id=video_id, thumbnail_url=thumb
+            total_duration,
+            video_title,
+            int(min_d),
+            max_clips,
+            video_id=video_id,
+            thumbnail_url=thumb,
+            duration_mode=duration_mode,
         )
 
     return selected

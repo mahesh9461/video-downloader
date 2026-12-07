@@ -86,7 +86,7 @@ create table if not exists public.autopilot_clips (
     filename text,
     scheduled_time timestamptz,
     published_at timestamptz,
-    status text default 'queued' check (status in ('queued', 'rendering', 'uploading', 'published', 'cleaned', 'failed')),
+    status text default 'queued' check (status in ('queued', 'rendering', 'preview_ready', 'uploading', 'published', 'cleaned', 'failed')),
     youtube_video_id text,
     youtube_url text,
     views_count integer default 0,

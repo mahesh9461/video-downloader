@@ -85,6 +85,8 @@ async def register_user(
         raise ValueError("A valid email address is required.")
     if len(password) < 6:
         raise ValueError("Password must be at least 6 characters long.")
+    if clean_email in _users_cache:
+        raise ValueError("An account with this email already exists.")
 
     display_name = (name or clean_email.split("@")[0]).strip()
     clean_surname = (surname or "").strip() or None

@@ -242,6 +242,37 @@ It literally doubles your output.
 # ---------------------------------------------------------------------------
 
 
+    def test_analyze_and_score_clips_rejects_llm_shrunk_duration(self):
+        # Build cues spanning 1000 seconds (~16.6 min)
+        cues = [
+            {"start": float(i * 10), "end": float(i * 10 + 9), "text": f"Sentence number {i} in GTA 6."}
+            for i in range(100)
+        ]
+        # Mock LLM reranker trying to shrink a 450s clip down to 3.3s
+        fake_llm_result = [
+            {
+                "clip_id": "clip_0_450",
+                "start_time": 10.0,
+                "end_time": 13.3,
+                "viral_score": 95,
+                "hook_title": "CRAZY MOMENT",
+            }
+        ]
+        with patch("app.ai_hook.rerank_candidates_with_llm", return_value=fake_llm_result):
+            clips = analyze_and_score_clips(
+                cues=cues,
+                total_duration=1000.0,
+                video_title="GTA 6 Walkthrough",
+                min_duration=420,
+                max_duration=480,
+                max_clips=2,
+                duration_mode="long",
+            )
+        assert len(clips) >= 1
+        for clip in clips:
+            assert clip.duration >= 420.0
+
+
 class TestClipRenderer:
 
     def test_require_ffmpeg_found(self):

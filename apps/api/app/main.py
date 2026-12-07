@@ -11,6 +11,8 @@ from collections import defaultdict
 from typing import Dict, List, Optional
 from contextlib import asynccontextmanager
 
+import httpx
+
 from fastapi import FastAPI, Request, HTTPException, BackgroundTasks, Header, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
@@ -525,14 +527,21 @@ async def remove_watermark_endpoint(
         mode = body_json.get("mode", "auto")
         platform = body_json.get("platform")
         regions_json = json.dumps(body_json.get("regions")) if body_json.get("regions") else None
-        band = int(body_json.get("band", 4))
+        try:
+            raw_band = body_json.get("band", 4)
+            band = int(4 if raw_band is None else raw_band)
+        except (ValueError, TypeError):
+            raise WatermarkException("Invalid 'band' parameter; expected an integer.", "invalid_band", 400)
     else:
         # Raw binary body
         qp = request.query_params
         mode = qp.get("mode", "auto")
         platform = qp.get("platform")
         regions_json = qp.get("regions_json")
-        band = int(qp.get("band", 4))
+        try:
+            band = int(qp.get("band", 4))
+        except (ValueError, TypeError):
+            raise WatermarkException("Invalid 'band' query parameter; expected an integer.", "invalid_band", 400)
         original_filename = request.headers.get("x-filename", "uploaded_video.mp4")
         video_bytes = await request.body()
 
@@ -1271,8 +1280,8 @@ async def youtube_exchange_token_endpoint(payload: dict, authorization: Optional
     user_id = None
     if authorization and authorization.startswith("Bearer "):
         try:
-            from app.auth import get_user_from_token
-            u = get_user_from_token(authorization.split("Bearer ")[1].strip())
+            from app.auth import get_user_by_token
+            u = await get_user_by_token(authorization.split("Bearer ")[1].strip())
             if u:
                 user_id = u.id
         except Exception:

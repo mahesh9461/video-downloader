@@ -552,18 +552,23 @@ class AutopilotManager:
             )
 
             # Pick the top highest-scoring viral moments up to target_slice_count
+            valid_candidates = [
+                c for c in raw_candidates
+                if getattr(c, "duration", 0.0) >= min(total_dur, raw_min * 0.9)
+            ]
             clip_candidates = sorted(
-                raw_candidates,
+                valid_candidates,
                 key=lambda c: getattr(c, "viral_score", 0.0),
                 reverse=True,
             )[:target_slice_count]
 
-            # Ensure we have segments
+            # Ensure we have full-length segments
             while len(clip_candidates) < target_slice_count:
                 idx = len(clip_candidates)
-                step = total_dur / float(target_slice_count + 1)
-                start = round(step * (idx + 1), 1)
-                end = min(total_dur, start + raw_default_clip_len)
+                usable_span = max(0.0, total_dur - raw_default_clip_len)
+                step = usable_span / max(1, target_slice_count - 1) if target_slice_count > 1 else 0.0
+                start = round(min(usable_span, step * idx), 1)
+                end = round(min(total_dur, start + raw_default_clip_len), 1)
                 from app.schemas import ClipCandidate
                 clip_candidates.append(ClipCandidate(
                     clip_id=f"clip_{int(start)}_{int(end)}",
@@ -677,7 +682,7 @@ class AutopilotManager:
                 final_hook = cand.hook_title
                 try:
                     from app.ai_hook import generate_hook_from_gemini
-                    ai_hook = generate_hook_from_gemini(cand.transcript or vid_title, vid_title)
+                    ai_hook = generate_hook_from_gemini(cand.summary or vid_title, vid_title)
                     if ai_hook:
                         final_hook = ai_hook
                 except Exception:
@@ -894,12 +899,15 @@ class AutopilotManager:
             self._log(f"✅ Batch {batch_id} ready: 6 GTA 6 Shorts prepared.")
             self._save_state()
 
-            # Sync batch & source to Supabase cloud database
+            # Sync batch & source to Supabase cloud database (source first for FK integrity)
             try:
                 from app.supabase_client import sync_autopilot_batch_supabase, record_processed_source_supabase, is_supabase_configured
                 if is_supabase_configured():
-                    asyncio.create_task(sync_autopilot_batch_supabase(self.current_batch.model_dump()))
-                    asyncio.create_task(record_processed_source_supabase(video_info))
+                    async def _sync_source_then_batch():
+                        await record_processed_source_supabase(video_info)
+                        await sync_autopilot_batch_supabase(self.current_batch.model_dump())
+
+                    asyncio.create_task(_sync_source_then_batch())
             except Exception as sb_err:
                 logger.debug("Supabase batch sync hook error: %s", sb_err)
 
@@ -1084,7 +1092,7 @@ class AutopilotManager:
 
         try:
             # Background auto-token refresh check
-            await asyncio.to_thread(refresh_access_token)
+            await refresh_access_token(channel_id=clip.channel_id, user_id=clip.user_id)
 
             pub_res = await publish_short_video(
                 filename=clip.filename,

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Image from "next/image";
 import {
   Heart,
@@ -50,6 +50,19 @@ export function ShortPreviewCard({
   speakerTrackingApplied,
 }: ShortPreviewCardProps) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const togglePlay = () => {
+    const next = !isPlaying;
+    setIsPlaying(next);
+    if (videoRef.current) {
+      if (next) {
+        videoRef.current.play().catch(() => {});
+      } else {
+        videoRef.current.pause();
+      }
+    }
+  };
 
   return (
     <div
@@ -68,6 +81,7 @@ export function ShortPreviewCard({
       <div className="absolute inset-0 z-0 bg-gradient-to-b from-zinc-900 via-zinc-950 to-black overflow-hidden">
         {videoUrl ? (
           <video
+            ref={videoRef}
             src={videoUrl}
             className="w-full h-full object-cover"
             playsInline
@@ -128,7 +142,7 @@ export function ShortPreviewCard({
       <div className="relative z-10 flex-1 flex items-center justify-center">
         <button
           type="button"
-          onClick={() => setIsPlaying(!isPlaying)}
+          onClick={togglePlay}
           aria-label={isPlaying ? "Pause preview" : "Play preview"}
           className="w-12 h-12 rounded-full bg-black/40 backdrop-blur-md border border-white/20 flex items-center justify-center text-white/90 hover:scale-110 hover:bg-black/60 transition-all"
         >

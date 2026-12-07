@@ -76,8 +76,14 @@ class ApiClient {
     });
 
     if (!response.ok) {
-      const error: ApiError = await response.json();
-      throw new DownloadError(error.detail, error.error_type);
+      let detail = `Request failed (${response.status})`;
+      let errorType = "unknown";
+      try {
+        const error: ApiError = await response.json();
+        detail = error.detail || detail;
+        errorType = error.error_type || errorType;
+      } catch {}
+      throw new DownloadError(detail, errorType);
     }
 
     return response.json();
@@ -109,8 +115,14 @@ class ApiClient {
         });
 
         if (!response.ok) {
-          const error: ApiError = await response.json();
-          throw new DownloadError(error.detail, error.error_type);
+          let detail = `Download failed (${response.status})`;
+          let errorType = "unknown";
+          try {
+            const error: ApiError = await response.json();
+            detail = error.detail || detail;
+            errorType = error.error_type || errorType;
+          } catch {}
+          throw new DownloadError(detail, errorType);
         }
 
         const reader = response.body?.getReader();
@@ -189,7 +201,8 @@ class ApiClient {
     if (!response.ok) {
       throw new DownloadError("Failed to fetch watermark presets", "unknown");
     }
-    return response.json();
+    const data = await response.json();
+    return Array.isArray(data) ? data : (data.presets ?? []);
   }
 
   async analyzeClips(
@@ -228,7 +241,11 @@ class ApiClient {
       throw new DownloadError(detail, errorType);
     }
 
-    return response.json();
+    const data = await response.json();
+    return {
+      ...data,
+      download_url: data.download_url ? this.resolveUrl(data.download_url) : data.download_url,
+    };
   }
 
   async renderClip(request: ClipRenderRequest): Promise<ClipRenderResponse> {
@@ -284,7 +301,11 @@ class ApiClient {
       throw new DownloadError(detail, errorType);
     }
 
-    return response.json();
+    const data = await response.json();
+    return {
+      ...data,
+      download_url: data.download_url ? this.resolveUrl(data.download_url) : data.download_url,
+    };
   }
 
   async fetchClipPresets(): Promise<ClipPresetInfo> {
@@ -312,7 +333,11 @@ class ApiClient {
       throw new DownloadError(detail, errorType);
     }
 
-    return response.json();
+    const data = await response.json();
+    return {
+      ...data,
+      download_url: data.download_url ? this.resolveUrl(data.download_url) : data.download_url,
+    };
   }
 
   async getYouTubeStatus(): Promise<YouTubeAuthStatus> {
@@ -402,7 +427,11 @@ class ApiClient {
       throw new DownloadError(detail, errorType);
     }
 
-    return response.json();
+    const data = await response.json();
+    return {
+      ...data,
+      download_url: data.download_url ? this.resolveUrl(data.download_url) : data.download_url,
+    };
   }
 
   async getAutopilotStatus(): Promise<AutopilotStatus> {
