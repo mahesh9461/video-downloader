@@ -1111,7 +1111,7 @@ class AutopilotManager:
 
         try:
             # Background auto-token refresh check
-            await refresh_access_token(channel_id=clip.channel_id, user_id=clip.user_id)
+            await refresh_access_token(channel_id=clip.channel_id)
 
             pub_res = await publish_short_video(
                 filename=clip.filename,
