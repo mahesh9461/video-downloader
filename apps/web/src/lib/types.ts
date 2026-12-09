@@ -307,6 +307,7 @@ export interface AutopilotStatus {
   daily_upload_limit: number;
   cooldown_until?: string | null;
   disk_space_cleaned_mb: number;
+  current_disk_used_mb?: number;
   last_cleaned_at?: string | null;
   cpu_mode: string;
   recent_logs: string[];

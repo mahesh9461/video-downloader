@@ -639,7 +639,7 @@ def build_video_filtergraph(
     is_horizontal = layout in ("horizontal", "landscape", "16:9")
 
     if is_horizontal:
-        base_v = "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black[framed]"
+        base_v = "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease:flags=bilinear,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black[framed]"
     elif layout == "center_crop":
         ft_mode = face_tracking_data.get("mode") if face_tracking_data else None
         if ft_mode == "two_speaker_split":
@@ -648,30 +648,30 @@ def build_video_filtergraph(
             right_x = face_tracking_data.get("right_x_expr", "iw/2")
             base_v = (
                 f"[0:v]split=2[spk1_in][spk2_in];"
-                f"[spk1_in]crop=w=ih*9/16:h=ih/2:x='{left_x}':y=0,scale=1080:960:flags=lanczos[top_v];"
-                f"[spk2_in]crop=w=ih*9/16:h=ih/2:x='{right_x}':y=0,scale=1080:960:flags=lanczos[bot_v];"
+                f"[spk1_in]crop=w=ih*9/16:h=ih/2:x='{left_x}':y=0,scale=1080:960:flags=bilinear[top_v];"
+                f"[spk2_in]crop=w=ih*9/16:h=ih/2:x='{right_x}':y=0,scale=1080:960:flags=bilinear[bot_v];"
                 f"[top_v][bot_v]vstack=inputs=2[framed]"
             )
         elif ft_mode == "single_speaker" and face_tracking_data.get("center_x_expr"):
             cx_expr = face_tracking_data["center_x_expr"]
-            base_v = f"[0:v]crop=w=ih*9/16:h=ih:x='{cx_expr}':y=0,scale=1080:1920:flags=lanczos[framed]"
+            base_v = f"[0:v]crop=w=ih*9/16:h=ih:x='{cx_expr}':y=0,scale=1080:1920:flags=bilinear[framed]"
         else:
-            base_v = "[0:v]crop=ih*9/16:ih:(iw-ow)/2:0,scale=1080:1920:flags=lanczos[framed]"
+            base_v = "[0:v]crop=ih*9/16:ih:(iw-ow)/2:0,scale=1080:1920:flags=bilinear[framed]"
     elif layout == "split_screen":
         base_v = (
             "[0:v]split=2[top_raw][bot_raw];"
-            "[top_raw]scale=1080:960:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:960[top_v];"
-            "[bot_raw]scale=1080:960:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:960,boxblur=18:4[bot_v];"
+            "[top_raw]scale=1080:960:force_original_aspect_ratio=increase:flags=bilinear,crop=1080:960[top_v];"
+            "[bot_raw]scale=1080:960:force_original_aspect_ratio=increase:flags=bilinear,crop=1080:960,boxblur=18:4[bot_v];"
             "[top_v][bot_v]vstack=inputs=2[framed]"
         )
     elif layout == "fit_black":
-        base_v = "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black[framed]"
+        base_v = "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease:flags=bilinear,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black[framed]"
     else:
         # Default: blurred_background (Opus Clip style)
         base_v = (
             "[0:v]split=2[in_bg][in_fg];"
-            "[in_bg]scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,boxblur=22:5[bg];"
-            "[in_fg]scale=1080:-1:flags=lanczos[fg];"
+            "[in_bg]scale=1080:1920:force_original_aspect_ratio=increase:flags=bilinear,crop=1080:1920,boxblur=22:5[bg];"
+            "[in_fg]scale=1080:-1:flags=bilinear[fg];"
             "[bg][fg]overlay=(W-w)/2:(H-h)/2[framed]"
         )
 
@@ -773,6 +773,25 @@ def build_video_filtergraph(
 # ---------------------------------------------------------------------------
 
 
+_videotoolbox_supported: Optional[bool] = None
+
+
+def _supports_videotoolbox(ffmpeg_bin: str) -> bool:
+    """Checks once whether Apple VideoToolbox hardware H.264 encoder is available."""
+    global _videotoolbox_supported
+    if _videotoolbox_supported is not None:
+        return _videotoolbox_supported
+    if os.sys.platform != "darwin":
+        _videotoolbox_supported = False
+        return False
+    try:
+        out = subprocess.check_output([ffmpeg_bin, "-hide_banner", "-encoders"], text=True, timeout=5)
+        _videotoolbox_supported = "h264_videotoolbox" in out
+    except Exception:
+        _videotoolbox_supported = False
+    return _videotoolbox_supported
+
+
 def render_viral_clip(
     input_path: str,
     output_path: str,
@@ -863,25 +882,36 @@ def render_viral_clip(
         cmd.extend(["-stream_loop", "-1", "-i", custom_audio_path])
     elif has_synth_music:
         synth_expr = SYNTH_EXPRESSIONS[background_music]
+        synth_loop_sec = min(10.0, clip_duration)
         cmd.extend([
             "-f", "lavfi",
-            "-i", f"aevalsrc=exprs='{synth_expr}':d={clip_duration}:s=44100",
+            "-i", f"aevalsrc=exprs='{synth_expr}':d={synth_loop_sec}:s=44100",
         ])
 
     orig_vol = max(0.0, min(2.0, float(original_audio_volume)))
-    # Upgrade 4: Softened anti-copyright pitch perturbation (1.015) + broadcast mastering (loudnorm)
+    # Upgrade 4: Softened anti-copyright pitch perturbation (1.015) + broadcast mastering
     if anti_copyright_shield:
         voice_af = f"asetrate=44100*1.015,aresample=44100,atempo=1/1.015,volume={orig_vol},equalizer=f=1000:t=q:w=1:g=-1,highpass=f=60"
     else:
         voice_af = f"volume={orig_vol}"
 
-    loudnorm_af = "loudnorm=I=-14:TP=-1.5:LRA=11"
+    loudnorm_af = "dynaudnorm=f=150:g=15" if clip_duration > 180 else "loudnorm=I=-14:TP=-1.5:LRA=11"
+    music_input_chain = (
+        f"[1:a]volume={music_volume},aloop=loop=-1:size=441000,atrim=0:{clip_duration}[music];"
+        if has_synth_music
+        else f"[1:a]volume={music_volume}[music];"
+    )
 
     if mute_original_audio:
         if has_custom_audio or has_synth_music:
+            music_solo_chain = (
+                f"[1:a]volume=1.0,aloop=loop=-1:size=441000,atrim=0:{clip_duration},{loudnorm_af}[a]"
+                if has_synth_music
+                else f"[1:a]volume=1.0,{loudnorm_af}[a]"
+            )
             cmd.extend([
                 "-filter_complex",
-                f"{video_filter};[1:a]volume=1.0,{loudnorm_af}[a]",
+                f"{video_filter};{music_solo_chain}",
                 "-map", "[v]",
                 "-map", "[a]",
             ])
@@ -895,7 +925,7 @@ def render_viral_clip(
             "-filter_complex",
             f"{video_filter};"
             f"[0:a]{voice_af}[voice];"
-            f"[1:a]volume={music_volume}[music];"
+            f"{music_input_chain}"
             f"[voice][music]amix=inputs=2:duration=first:dropout_transition=2,{loudnorm_af}[a]",
             "-map", "[v]",
             "-map", "[a]",
@@ -911,15 +941,31 @@ def render_viral_clip(
     thread_str = str(threads) if threads > 0 else "0"
     encode_preset = "superfast" if clip_duration > 180 else "veryfast"
     render_timeout = max(300, int(clip_duration * 2.5) + 120)
+
+    if _supports_videotoolbox(ffmpeg):
+        video_encode_args = [
+            "-c:v", "h264_videotoolbox",
+            "-q:v", "65",
+            "-pix_fmt", "yuv420p",
+            "-allow_sw", "1",
+        ]
+        encoder_label = "h264_videotoolbox"
+    else:
+        crf_val = "22" if clip_duration > 180 else "20"
+        video_encode_args = [
+            "-c:v", "libx264",
+            "-preset", encode_preset,
+            "-threads", thread_str,
+            "-tune", "film",
+            "-crf", crf_val,
+            "-pix_fmt", "yuv420p",
+            "-profile:v", "high",
+            "-level", "4.2",
+        ]
+        encoder_label = f"libx264/{encode_preset}"
+
     cmd.extend([
-        "-c:v", "libx264",
-        "-preset", encode_preset,
-        "-threads", thread_str,
-        "-tune", "film",
-        "-crf", "18",
-        "-pix_fmt", "yuv420p",
-        "-profile:v", "high",
-        "-level", "4.2",
+        *video_encode_args,
         "-c:a", "aac",
         "-b:a", "192k",
         "-ar", "48000",
@@ -927,7 +973,7 @@ def render_viral_clip(
         output_path,
     ])
 
-    logger.info("Executing viral clip render (timeout=%ds, preset=%s): %s", render_timeout, encode_preset, " ".join(cmd[:15]))
+    logger.info("Executing viral clip render (timeout=%ds, encoder=%s): %s", render_timeout, encoder_label, " ".join(cmd[:15]))
 
     proc = None
     try:

@@ -1661,9 +1661,13 @@ async def autopilot_retry_upload_endpoint(clip_id: str, background_tasks: Backgr
 
 @app.post("/api/autopilot/cleanup")
 async def autopilot_cleanup_endpoint():
-    """Manually purges orphan temporary downloads from disk."""
-    freed = autopilot_manager.purge_orphan_downloads()
-    return {"freed_mb": round(freed, 2), "total_cleaned_mb": round(autopilot_manager.disk_space_cleaned_mb, 2)}
+    """Manually purges temporary downloads from disk."""
+    freed = autopilot_manager.purge_orphan_downloads(force=True)
+    return {
+        "freed_mb": round(freed, 2),
+        "total_cleaned_mb": round(autopilot_manager.disk_space_cleaned_mb, 2),
+        "current_disk_used_mb": autopilot_manager.get_current_disk_used_mb(),
+    }
 
 
 @app.get("/api/autopilot/audio")

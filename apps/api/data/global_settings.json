@@ -1,7 +1,7 @@
 {
   "user_id": "usr_046f541938db",
   "duration_mode": "long",
-  "long_clip_duration_seconds": 450,
+  "long_clip_duration_seconds": 330,
   "layout": "horizontal",
   "progress_bar": false,
   "progress_bar_color": "cyan",
@@ -31,5 +31,5 @@
     "Shorts"
   ],
   "active_channel_id": null,
-  "updated_at": "2026-12-07T10:46:41.226044+00:00"
+  "updated_at": "2026-12-09T06:59:48.463930+00:00"
 }

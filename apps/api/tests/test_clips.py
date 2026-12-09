@@ -347,9 +347,10 @@ class TestClipRenderer:
         assert res["filesize"] > 0
         mock_popen.assert_called()
 
+    @patch("app.clip_renderer._supports_videotoolbox", return_value=False)
     @patch("app.clip_renderer._require_ffmpeg", return_value="/usr/bin/ffmpeg")
     @patch("subprocess.Popen")
-    def test_render_viral_clip_long_duration_scales_timeout_and_preset(self, mock_popen, _mock_ffmpeg, tmp_path):
+    def test_render_viral_clip_long_duration_scales_timeout_and_preset(self, mock_popen, _mock_ffmpeg, _mock_vt, tmp_path):
         out_file = tmp_path / "long_clip.mp4"
         out_file.write_bytes(b"dummy long rendered mp4")
 
@@ -364,14 +365,38 @@ class TestClipRenderer:
             start_time=0.0,
             end_time=450.0,
             layout="horizontal",
-            background_music="suspense_lofi",
+            background_music="lofi_chill",
             threads=0,
         )
         assert res["duration"] == 450.0
         cmd = mock_popen.call_args[0][0]
         assert "superfast" in cmd
+        # Synth music should generate only a 10s buffer and loop via aloop
+        assert "d=10.0:s=44100" in " ".join(cmd)
         # Timeout should scale beyond 300s for 450s clips: max(300, int(450*2.5)+120) == 1245
         mock_proc.communicate.assert_called_once_with(timeout=1245)
+
+    @patch("app.clip_renderer._supports_videotoolbox", return_value=True)
+    @patch("app.clip_renderer._require_ffmpeg", return_value="/usr/bin/ffmpeg")
+    @patch("subprocess.Popen")
+    def test_render_viral_clip_uses_videotoolbox_when_supported(self, mock_popen, _mock_ffmpeg, _mock_vt, tmp_path):
+        out_file = tmp_path / "vt_clip.mp4"
+        out_file.write_bytes(b"dummy vt rendered mp4")
+
+        mock_proc = MagicMock()
+        mock_proc.returncode = 0
+        mock_proc.communicate.return_value = ("", "")
+        mock_popen.return_value = mock_proc
+
+        render_viral_clip(
+            input_path="/tmp/input.mp4",
+            output_path=str(out_file),
+            start_time=0.0,
+            end_time=60.0,
+            layout="horizontal",
+        )
+        cmd = mock_popen.call_args[0][0]
+        assert "h264_videotoolbox" in cmd
 
     def test_build_video_filtergraph_anti_copyright(self):
         fg = build_video_filtergraph(

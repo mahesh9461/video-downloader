@@ -218,21 +218,40 @@ class AutopilotManager:
                 logger.warning("Failed to delete file %s: %s", file_path, e)
         return 0.0
 
-    def purge_orphan_downloads(self) -> float:
-        """Scans DOWNLOAD_DIR and purges any unreferenced or old temporary files."""
+    def get_current_disk_used_mb(self) -> float:
+        """Calculates current total disk space used in DOWNLOAD_DIR in MB."""
+        total_bytes = 0
+        try:
+            for f in DOWNLOAD_DIR.rglob("*"):
+                if f.is_file():
+                    try:
+                        total_bytes += f.stat().st_size
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        return round(total_bytes / (1024 * 1024), 2)
+
+    def purge_orphan_downloads(self, force: bool = False) -> float:
+        """Scans DOWNLOAD_DIR and purges temporary/unreferenced files.
+
+        When force=True (manual Purge), deletes all files not actively in use by an in-progress run.
+        """
         total_freed = 0.0
         active_filenames = set()
-        if self.current_batch:
+        if self.current_batch and (not force or self.state in ("searching", "downloading", "rendering", "uploading")):
             for c in self.current_batch.clips:
                 if c.filename:
                     active_filenames.add(c.filename)
+                if c.cover_filename:
+                    active_filenames.add(c.cover_filename)
 
         now = time.time()
         for f in DOWNLOAD_DIR.glob("*"):
             if not f.is_file() or f.name in active_filenames:
                 continue
-            # Delete temp or partial files older than 15 minutes
-            if f.name.endswith(".part") or (now - f.stat().st_mtime > 900):
+            # Delete when forced (manual Purge), partial, or older than 15 minutes
+            if force or f.name.endswith(".part") or (now - f.stat().st_mtime > 900):
                 try:
                     size_mb = f.stat().st_size / (1024 * 1024)
                     f.unlink()
@@ -243,7 +262,7 @@ class AutopilotManager:
         if total_freed > 0:
             self.disk_space_cleaned_mb += total_freed
             self.last_cleaned_at = datetime.now().isoformat()
-            self._log(f"🧹 Orphan cleanup: freed {total_freed:.1f} MB in downloads folder")
+            self._log(f"🧹 Disk cleanup: freed {total_freed:.2f} MB in downloads folder")
             self._save_state()
         return total_freed
 
@@ -1374,6 +1393,7 @@ class AutopilotManager:
             daily_upload_limit=self.daily_upload_limit,
             cooldown_until=cooldown_iso,
             disk_space_cleaned_mb=round(self.disk_space_cleaned_mb, 2),
+            current_disk_used_mb=self.get_current_disk_used_mb(),
             last_cleaned_at=self.last_cleaned_at,
             cpu_mode="low_load_threads_2",
             recent_logs=self.recent_logs[-25:],

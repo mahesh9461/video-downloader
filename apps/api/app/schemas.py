@@ -432,6 +432,7 @@ class AutopilotStatus(BaseModel):
     daily_upload_limit: int = 6
     cooldown_until: Optional[str] = None
     disk_space_cleaned_mb: float = 0.0
+    current_disk_used_mb: float = 0.0
     last_cleaned_at: Optional[str] = None
     cpu_mode: str = "low_load_threads_2"
     recent_logs: List[str] = Field(default_factory=list)

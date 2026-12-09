@@ -1499,18 +1499,20 @@ export function AutopilotDashboard({ onOpenAuth }: AutopilotDashboardProps = {})
           </div>
         </div>
 
-        {/* Card 4: Automatic Disk Cleanup */}
+        {/* Card 4: Current Disk Usage & Cleanup */}
         <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 space-y-3 backdrop-blur-sm">
           <div className="flex items-center justify-between text-zinc-400">
-            <span className="text-xs font-semibold uppercase tracking-wider">Auto Disk Cleanup</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">Disk Used (Downloads)</span>
             <HardDrive className="w-4 h-4 text-amber-400" />
           </div>
           <div className="space-y-1">
             <div className="text-2xl font-bold text-white">
-              {status?.disk_space_cleaned_mb ?? 0} MB
+              {status?.current_disk_used_mb ?? 0} MB
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs text-zinc-400">Raw source auto-purged</span>
+              <span className="text-xs text-zinc-400">
+                Cleaned: {status?.disk_space_cleaned_mb ?? 0} MB
+              </span>
               <button
                 type="button"
                 onClick={handleCleanup}
